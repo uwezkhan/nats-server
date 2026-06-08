@@ -4580,6 +4580,21 @@ func (mset *stream) setStartingSequenceForSources(iNames map[string]struct{}) {
 		return
 	}
 
+	// Collect known sources state and reuse where possible.
+	sourcesState := mset.store.SourcesState()
+	for iName := range iNames {
+		if sseq, ok := sourcesState[iName]; ok {
+			if si, ok := mset.sources[iName]; ok {
+				si.sseq = sseq
+				si.dseq = 0
+				delete(iNames, iName)
+			}
+		}
+	}
+	if len(iNames) == 0 {
+		return
+	}
+
 	// From the provided list of sources, we build a sublist that contains
 	// the interested filters (including transforms). As we figure out the
 	// starting sequence for each source, we will eliminate the source from
@@ -4616,7 +4631,7 @@ func (mset *stream) setStartingSequenceForSources(iNames map[string]struct{}) {
 	var smv StoreMsg
 	for last := state.LastSeq; ; {
 		sm, seq, err := mset.store.LoadPrevMsgMulti(sl, last, &smv)
-		if err == ErrStoreEOF || err != nil {
+		if err != nil {
 			break
 		}
 		last = seq - 1
@@ -4769,10 +4784,21 @@ func (mset *stream) startingSequenceForSources() {
 		}
 	}
 
+	// Collect known sources state and reuse where possible.
+	sourcesState := mset.store.SourcesState()
+	for iName := range sources {
+		if sseq, ok := sourcesState[iName]; ok {
+			update(iName, sseq)
+		}
+	}
+	if len(seqs) == expected {
+		return
+	}
+
 	var smv StoreMsg
 	for last := state.LastSeq; ; {
 		sm, seq, err := mset.store.LoadPrevMsgMulti(sl, last, &smv)
-		if err == ErrStoreEOF || err != nil {
+		if err != nil {
 			break
 		}
 		last = seq - 1
