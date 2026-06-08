@@ -3598,6 +3598,10 @@ func (js *jetStream) monitorStream(mset *stream, sa *streamAssignment, sendSnaps
 					}
 				}
 			}
+			// We may have lost leadership while the restore was running.
+			if err == nil && !isLeader {
+				err = errRestoreNotLeader
+			}
 			if err != nil {
 				if mset != nil {
 					mset.delete()
@@ -3618,10 +3622,6 @@ func (js *jetStream) monitorStream(mset *stream, sa *streamAssignment, sendSnaps
 				// Send response to the metadata leader. They will forward to the user as needed.
 				s.sendInternalMsgLocked(streamAssignmentSubj, _EMPTY_, nil, result)
 				return
-			}
-
-			if !isLeader {
-				panic("Finished restore but not leader")
 			}
 			// Trigger the stream followers to catchup.
 			if n = mset.raftNode(); n != nil {
@@ -9786,6 +9786,7 @@ func decodeConsumerAssignmentCompressed(buf []byte) (*consumerAssignment, error)
 }
 
 var errBadStreamMsg = errors.New("jetstream cluster bad replicated stream msg")
+var errRestoreNotLeader = errors.New("finished restore but no longer leader")
 
 func decodeStreamMsg(buf []byte) (subject, reply string, hdr, msg []byte, lseq uint64, ts int64, sourced bool, err error) {
 	var le = binary.LittleEndian
